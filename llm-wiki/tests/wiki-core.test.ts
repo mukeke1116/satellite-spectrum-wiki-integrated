@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateCitations, parseModel, decorate, canPublish, mapRemote, endpoint, safeLink } from '../lib/wiki-core';
+import { DEFAULT_SETTINGS, type Doc, type WikiPage } from '../lib/wiki-types';
+const doc:Doc={id:'d1',title:'测试资料',country:'测试地区',kind:'测试',content:'这是用于测试的原始资料正文。对于未知的法规条件，应当明确列出待核实事项。',sourceUrl:'https://example.org/doc',version:'1',effectiveDate:'',checkedAt:'',reviewStatus:'verified',origin:'manual',hash:'hash1',updatedAt:''};
+const cite={sourceId:'d1',quote:'对于未知的法规条件，应当明确列出待核实事项。',section:'正文'};
+const citations=validateCitations([cite],[doc]);
+const page:WikiPage={id:'p1',title:'测试专题',country:'测试地区',topic:'测试',content:'该资料要求明确列出待核实事项，不能据未知信息生成确定结论。[1]',citations,status:'draft',revision:1,updatedAt:'',updatedBy:'test',note:'',demo:false};
+test('有效原文引用映射至实际资料',()=>{assert.equal(citations[0].hash,'hash1');assert.equal(citations[0].title,'测试资料');});
+test('不存在的资料或伪造引文不能进入草稿',()=>{assert.throws(()=>validateCitations([{...cite,sourceId:'other'}],[doc]));assert.throws(()=>validateCitations([{...cite,quote:'这是模型编造并不存在的条款原文。'}],[doc]));});
+test('模型JSON和引用编号均需校验',()=>{assert.equal(parseModel(JSON.stringify({content:page.content,citations:[cite]}),[doc]).citations.length,1);assert.throws(()=>parseModel(JSON.stringify({content:page.content.replace('[1]','[2]'),citations:[cite]}),[doc]));assert.throws(()=>parseModel('不是JSON',[doc]));});
+test('资料版本变化或移除使专题过期',()=>{assert.equal(decorate(page,[doc]).stale,false);assert.equal(decorate(page,[{...doc,hash:'hash2'}]).stale,true);assert.equal(decorate(page,[]).stale,true);});
+test('只有来源已核验且引用有效的正式专题可审核',()=>{assert.doesNotThrow(()=>canPublish(page,[doc]));assert.throws(()=>canPublish(page,[{...doc,reviewStatus:'pending'}]));assert.throws(()=>canPublish({...page,demo:true},[doc]));assert.throws(()=>canPublish({...page,citations:[]},[doc]));});
+test('后端字段映射支持嵌套路径及根数组',()=>{const s={...DEFAULT_SETTINGS.backend,arrayPath:'data.items',fields:{...DEFAULT_SETTINGS.backend.fields,country:'metadata.country'}};const r=mapRemote({data:{items:[{id:'1',title:'标题',content:'原文正文足够长度可供测试',metadata:{country:'中国'}}]}},s);assert.equal(r[0].country,'中国');assert.equal(mapRemote([{id:'1',title:'标题',content:'这份原文正文的长度足够测试'}],{...DEFAULT_SETTINGS.backend,arrayPath:''}).length,1);});
+test('无正文、重复ID或无数组时拒绝同步',()=>{assert.throws(()=>mapRemote({documents:[{id:'1',title:'无正文'}]},DEFAULT_SETTINGS.backend));assert.throws(()=>mapRemote({documents:[{id:'1',title:'a',content:'a'},{id:'1',title:'b',content:'b'}]},DEFAULT_SETTINGS.backend));assert.throws(()=>mapRemote({},DEFAULT_SETTINGS.backend));});
+test('云端阻止内网和非HTTPS接口，外部引用过滤脚本URL',()=>{assert.throws(()=>endpoint('http://127.0.0.1:8000'));assert.throws(()=>endpoint('https://169.254.169.254'));assert.throws(()=>endpoint('https://user:pass@example.org'));assert.equal(endpoint('http://127.0.0.1:8000',true).hostname,'127.0.0.1');assert.equal(safeLink('javascript:alert(1)'),'');});

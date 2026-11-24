@@ -1,0 +1,15 @@
+{
+  "name": "satellite-reg-wiki",
+  "private": true,
+  "type": "module",
+  "workspaces": ["llm-wiki", "rag", "frontend"],
+  "engines": {"node": ">=24.13.0"},
+  "scripts": {
+    "build:rag": "node scripts/build-rag.mjs",
+    "dev": "npm run build:rag && npm run build -w llm-wiki && npm run dev -w frontend",
+    "build": "npm run build:rag && npm run build -w llm-wiki && npm run build -w frontend",
+    "start": "npm start -w frontend",
+    "test": "npm run build:rag && npm run build -w llm-wiki && npm test --workspaces --if-present",
+    "test:live": "npm run build -w llm-wiki && npm run test:live -w frontend"
+  }
+}
