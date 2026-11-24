@@ -8,12 +8,18 @@ import {loadEnvFile} from 'node:process';
 import {randomBytes} from 'node:crypto';
 import {parseFile,parseURL,MAX_FILE_BYTES} from '@satellite/llm-wiki/imports';
 import {requestRag} from '@satellite/rag';
+import {resolveModelConfig} from './model-config.mjs';
 
 const frontend=resolve(dirname(fileURLToPath(import.meta.url)),'..'),root=resolve(frontend,'..');
 if(existsSync(resolve(root,'.env.local'))&&process.env.WIKI_SKIP_ENV_FILE!=='true')loadEnvFile(resolve(root,'.env.local'));
+const modelConfig=resolveModelConfig(process.env);
 const dev=process.argv.includes('--dev'),port=Number(process.env.PORT||5173),wikiPort=Number(process.env.WIKI_PORT||8787),ragPort=Number(process.env.RAG_PORT||8790);
 const dataDir=resolve(process.env.WIKI_DATA_DIR||resolve(root,'llm-wiki/.wiki-data'));
-const wiki=spawn(process.execPath,[resolve(root,'llm-wiki/dist/server.mjs')],{cwd:resolve(root,'llm-wiki'),env:{...process.env,PORT:String(wikiPort),HOST:'127.0.0.1',WIKI_DATA_DIR:dataDir},stdio:['ignore','pipe','pipe']});
+const childEnv={...process.env};
+for(const key of ['DEEPSEEK_API_KEY','KIMI_API_KEY','MOONSHOT_API_KEY','OPENAI_API_KEY','SATELLITE_EFFECTIVE_API_KEY'])delete childEnv[key];
+const wiki=spawn(process.execPath,[resolve(root,'llm-wiki/dist/server.mjs')],{cwd:resolve(root,'llm-wiki'),env:{...childEnv,PORT:String(wikiPort),HOST:'127.0.0.1',WIKI_DATA_DIR:dataDir,
+  SATELLITE_EFFECTIVE_MODEL:'true',SATELLITE_EFFECTIVE_PROVIDER:modelConfig.provider,SATELLITE_EFFECTIVE_BASE_URL:modelConfig.baseUrl,
+  SATELLITE_EFFECTIVE_MODEL_NAME:modelConfig.model,SATELLITE_EFFECTIVE_API_KEY:modelConfig.apiKey},stdio:['ignore','pipe','pipe']});
 let vite,server,rag,stopping=false;
 async function stop(code=0) {
   if(stopping)return;stopping=true;
@@ -38,10 +44,10 @@ try {
     ? [resolve(ragRoot,'build/Release/hxrag.exe'),resolve(ragRoot,'build/hxrag.exe')].find(existsSync)
     : resolve(ragRoot,'build/hxrag');
   if(!ragBinary||!existsSync(ragBinary))throw new Error('RAG 尚未构建，请先运行 npm run build。');
-  rag=spawn(ragBinary,['--config',resolve(dataDir,'rag.json'),'serve'],{cwd:ragRoot,env:{...process.env,
+  rag=spawn(ragBinary,['--config',resolve(dataDir,'rag.json'),'serve'],{cwd:ragRoot,env:{...childEnv,
     RAG_PORT:String(ragPort),RAG_DATA_DIR:process.env.RAG_DATA_DIR||resolve(dataDir,'rag-local'),RAG_SERVICE_TOKEN:ragToken,
     RAG_INCLUDE_SOURCES:'true',WIKI_BASE_URL:`http://127.0.0.1:${wikiPort}/api/wiki`,WIKI_RAG_TOKEN:token,
-    MOONSHOT_API_KEY:process.env.DEEPSEEK_API_KEY||'',KIMI_BASE_URL:process.env.DEEPSEEK_BASE_URL||'https://api.deepseek.com',KIMI_MODEL:process.env.DEEPSEEK_MODEL||'deepseek-flash'
+    RAG_MODEL_PROVIDER:modelConfig.provider,MOONSHOT_API_KEY:modelConfig.apiKey,KIMI_BASE_URL:modelConfig.baseUrl,KIMI_MODEL:modelConfig.model
   },stdio:['ignore','pipe','pipe']});
   await new Promise((resolveReady,reject)=>{
     const timer=setTimeout(()=>reject(new Error('RAG 服务启动超时。')),30000);let output='';
@@ -67,7 +73,7 @@ try {
         if(url.pathname.startsWith('/api/wiki/')) {
           const headers={'Authorization':`Bearer ${token}`};
           if(req.headers['content-type'])headers['Content-Type']=req.headers['content-type'];
-          const upstream=await fetch(`http://127.0.0.1:${wikiPort}${url.pathname}${url.search}`,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:await body(req,2000000)}:{}),signal:AbortSignal.timeout(70000),redirect:'error'});
+          const upstream=await fetch(`http://127.0.0.1:${wikiPort}${url.pathname}${url.search}`,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:await body(req,2000000)}:{}),signal:AbortSignal.timeout(150000),redirect:'error'});
           res.writeHead(upstream.status,{'Content-Type':upstream.headers.get('content-type')||'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
           return res.end(Buffer.from(await upstream.arrayBuffer()));
         }

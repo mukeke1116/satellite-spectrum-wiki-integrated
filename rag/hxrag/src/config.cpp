@@ -65,6 +65,7 @@ Config load_config(const std::filesystem::path& path) {
     override_environment(config.kimi_api_key, "MOONSHOT_API_KEY");
     override_environment(config.kimi_base_url, "KIMI_BASE_URL");
     override_environment(config.kimi_model, "KIMI_MODEL");
+    override_environment(config.model_provider, "RAG_MODEL_PROVIDER");
     override_environment(config.wiki_base_url, "WIKI_BASE_URL");
     override_environment(config.wiki_rag_token, "WIKI_RAG_TOKEN");
     override_environment(config.data_dir, "RAG_DATA_DIR");
@@ -74,6 +75,12 @@ Config load_config(const std::filesystem::path& path) {
 
     trim_trailing_slash(config.kimi_base_url);
     trim_trailing_slash(config.wiki_base_url);
+    if (config.model_provider.empty()) {
+        if (config.kimi_base_url == "https://api.deepseek.com" || config.kimi_base_url.rfind("https://api.deepseek.com/", 0) == 0) config.model_provider = "deepseek";
+        else if (config.kimi_base_url == "https://api.openai.com" || config.kimi_base_url.rfind("https://api.openai.com/", 0) == 0) config.model_provider = "openai";
+        else if (config.kimi_base_url == "https://api.moonshot.cn" || config.kimi_base_url.rfind("https://api.moonshot.cn/", 0) == 0 || config.kimi_base_url == "https://api.moonshot.ai" || config.kimi_base_url.rfind("https://api.moonshot.ai/", 0) == 0) config.model_provider = "kimi";
+        else config.model_provider = "compatible";
+    }
     if (config.kimi_base_url.empty() || config.kimi_model.empty()) {
         throw std::runtime_error("Kimi 接口地址和模型名不能为空。");
     }

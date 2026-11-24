@@ -12,7 +12,7 @@ export async function startDemo(environment={},live=false) {
   const [wikiPort,ragPort]=reservations.map(server=>server.address().port);
   await Promise.all(reservations.map(server=>new Promise(resolve=>server.close(resolve))));
   const env={...process.env};
-  if(!live)for(const key of Object.keys(env))if(key.startsWith('DEEPSEEK_'))delete env[key];
+  if(!live)for(const key of Object.keys(env))if(['DEEPSEEK_','KIMI_','MOONSHOT_','OPENAI_','SATELLITE_MODEL_','SATELLITE_EFFECTIVE_'].some(prefix=>key.startsWith(prefix)))delete env[key];
   const child=spawn(process.execPath,[fileURLToPath(new URL('../server/index.mjs',import.meta.url)),'--dev'],{env:{...env,PORT:'0',WIKI_PORT:String(wikiPort),RAG_PORT:String(ragPort),WIKI_DATA_DIR:data,...(!live?{WIKI_SKIP_ENV_FILE:'true'}:{}),...environment},stdio:['ignore','pipe','pipe']});
   let errors='';child.stderr.on('data',chunk=>errors+=chunk.toString());
   async function close(){if(child.exitCode===null){await new Promise(resolve=>{child.once('exit',resolve);child.kill('SIGTERM');setTimeout(()=>{child.kill('SIGKILL');resolve();},5000).unref();});}await rm(data,{recursive:true,force:true});}

@@ -6,7 +6,7 @@
 
 需要 Node.js 24.13+、npm 和 C++17 编译器。macOS 需安装 Xcode 命令行工具；Windows 需 CMake 3.20+ 和 C++ 编译器；Linux 还需 libcurl 开发包。
 
-1. 复制 `.env.example` 为 `.env.local`，填写 `DEEPSEEK_API_KEY`。可以按需修改接口地址和模型名。
+1. 复制 `.env.example` 为 `.env.local`，选择 `SATELLITE_MODEL_PROVIDER`（`deepseek`、`kimi` 或 `openai`），填写对应的 API Key。详见[模型配置](docs/DEVELOPMENT.md#模型配置)。
 2. 在项目目录执行：
 
    ```sh

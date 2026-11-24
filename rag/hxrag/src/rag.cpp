@@ -85,6 +85,12 @@ std::string lower_ascii(std::string value) {
     return value;
 }
 
+bool kimi_k3(const Config& config) {
+    const auto model = lower_ascii(config.kimi_model);
+    return config.model_provider == "kimi" &&
+        (model == "kimi-k3" || model.rfind("kimi-k3.", 0) == 0 || model.rfind("kimi-k3-", 0) == 0);
+}
+
 const std::unordered_set<std::string>& stop_unigrams() {
     static const std::unordered_set<std::string> words = {
         "的", "了", "是", "在", "和", "有", "我", "你", "他", "她", "它", "们",
@@ -509,18 +515,23 @@ nlohmann::json RagEngine::retrieve(const std::string& query) const {
 }
 
 std::string RagEngine::ask_kimi(const json& messages) const {
-    if (config_.kimi_api_key.empty()) throw ApiError(503, "未配置模型 API Key，请在 .env.local 中填写 DEEPSEEK_API_KEY。");
+    if (config_.kimi_api_key.empty()) throw ApiError(503, "未配置模型 API Key，请检查 .env.local。");
     json payload = {
         {"model", config_.kimi_model},
         {"messages", messages},
         {"stream", false},
-        {"max_tokens", 2048},
         {"response_format", {{"type", "json_object"}}}
     };
-    if (config_.kimi_base_url == "https://api.deepseek.com" ||
-        config_.kimi_base_url.rfind("https://api.deepseek.com/", 0) == 0) {
+    if (config_.model_provider == "openai" || config_.model_provider == "kimi") payload["max_completion_tokens"] = kimi_k3(config_) ? 8192 : 4096;
+    else payload["max_tokens"] = 4096;
+    const std::string model = lower_ascii(config_.kimi_model);
+    const bool kimi_instant = config_.model_provider == "kimi" &&
+        (model == "kimi-k2.5" || model.rfind("kimi-k2.5-", 0) == 0 ||
+         model == "kimi-k2.6" || model.rfind("kimi-k2.6-", 0) == 0);
+    if (config_.model_provider == "deepseek" || kimi_instant) {
         payload["thinking"] = {{"type", "disabled"}};
     }
+    if (kimi_k3(config_)) payload["reasoning_effort"] = "low";
     HttpResponse response;
     try {
         response = http_request("POST", config_.kimi_base_url + "/chat/completions", payload.dump(), {
@@ -608,8 +619,14 @@ nlohmann::json RagEngine::chat(const json& input) {
         "引用只能选本轮 evidence，不改写或编造 ID；每条引用都要在正文使用，引用编号必须与 citations 数组顺序一致。"
         "不要输出 HTML，不要把示例资料描述成真实法规。";
     json messages = json::array({{{"role", "system"}, {"content", system}}});
-    for (std::size_t i = 0; i + 1 < history.size(); ++i) messages.push_back(history[i]);
-    messages.push_back({{"role", "user"}, {"content", json({{"question", question}, {"retrieved", context}}).dump()}});
+    json current = {{"question", question}, {"retrieved", context}};
+    if (kimi_k3(config_) && history.size() > 1) {
+        current["history"] = json::array();
+        for (std::size_t i = 0; i + 1 < history.size(); ++i) current["history"].push_back(history[i]);
+    } else {
+        for (std::size_t i = 0; i + 1 < history.size(); ++i) messages.push_back(history[i]);
+    }
+    messages.push_back({{"role", "user"}, {"content", current.dump()}});
     const std::string output = trim(ask_kimi(messages));
 
     json result;

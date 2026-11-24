@@ -9,6 +9,7 @@ struct Config {
     std::string kimi_api_key;
     std::string kimi_base_url = "https://api.moonshot.cn/v1";
     std::string kimi_model = "kimi-k3.1-pro";
+    std::string model_provider;
     std::string wiki_base_url = "http://127.0.0.1:8787/api/wiki";
     std::string wiki_rag_token;
     bool wiki_snapshot_mode = false;
