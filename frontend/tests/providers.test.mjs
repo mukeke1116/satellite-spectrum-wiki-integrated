@@ -21,7 +21,8 @@ for(const profile of profiles)test(`${profile.provider} 连接、Wiki 和 RAG �
       if(payload.messages.length===1)answer='OK';
       else if(prompt.includes('Wiki 编辑')) {
         const {sources}=JSON.parse(payload.messages.at(-1).content);
-        answer=JSON.stringify({content:'卫星频率许可有效期为五年，期满后可以申请续期。申请时还需要提交规定的材料。[1]',citations:[{sourceId:sources[0].sourceId,quote:'卫星频率许可有效期为五年，期满后可以申请续期。',section:'第一条'}]});
+        const invalid=profile.provider==='deepseek'&&calls.filter(c=>c.payload.messages[0].content.includes('Wiki 编辑')).length===1;
+        answer=JSON.stringify({paragraphs:[{text:'卫星频率许可有效期为五年，期满后可以申请续期。申请时还需要提交规定的材料。',passageId:invalid?'missing':sources[0].passages[0].id}]});
       } else {
         const context=JSON.parse(payload.messages.at(-1).content);
         const item=(context.wiki||context.retrieved)[0];
@@ -55,7 +56,7 @@ for(const profile of profiles)test(`${profile.provider} 连接、Wiki 和 RAG �
     assert.equal(followup.status,200,JSON.stringify(followup.data));
     assert.equal(followup.data.message.citations[0].sourceId,source.data.id);
   }
-  assert.equal(calls.length,6);
+  assert.equal(calls.length,profile.provider==='deepseek'?7:6);
   for(const call of calls) {
     assert.equal(call.path,'/v1/chat/completions');assert.equal(call.authorization,`Bearer ${key}`);
     assert.equal(call.payload.model,profile.model);

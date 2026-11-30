@@ -12,7 +12,7 @@ test('导入资料后构建 Wiki，RAG 使用同一资料、引用和连续对�
     let answer;
     if(prompt.includes('Wiki 编辑')) {
       const {sources}=JSON.parse(payload.messages.at(-1).content);
-      answer={content:'卫星频率许可有效期为五年，期满后可以申请续期。申请时还需要提交规定的材料。[1]',citations:[{sourceId:sources[0].sourceId,quote:'卫星频率许可有效期为五年，期满后可以申请续期。',section:'第一条'}]};
+      answer={paragraphs:[{text:'卫星频率许可有效期为五年，期满后可以申请续期。申请时还需要提交规定的材料。',passageId:sources[0].passages[0].id}]};
     } else {
       const {retrieved}=JSON.parse(payload.messages.at(-1).content);
       answer={content:'卫星频率许可有效期为五年。[1]',citations:[{evidenceId:retrieved[0].evidence[0].evidenceId}]};
