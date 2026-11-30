@@ -12,13 +12,28 @@ test('生成的草稿可问答，返回原始引文和专题版本',async()=>{
   const before=JSON.stringify(page);
   const result=await answerWiki([{role:'user',content:'卫星终端频率是多少？'}],[page],[source],async messages=>{
     const input=JSON.parse(messages.at(-1).content);assert.equal(input.wiki[0].pageId,'p1');
-    return JSON.stringify({content:'卫星终端频率为14GHz。[1]',citations:[{evidenceId:input.wiki[0].evidence[0].evidenceId}]});
+    return JSON.stringify({paragraphs:[{text:'卫星终端频率为14GHz。',evidenceIds:[input.wiki[0].evidence[0].evidenceId]}]});
   });
   assert.equal(result.message.citations[0].quote,source.content);assert.equal(result.message.citations[0].pageRevision,2);assert.equal(result.message.relatedPages[0].id,'p1');assert.equal(JSON.stringify(page),before);
 });
 test('追问携带前文并重新选择专题',async()=>{
   const messages=[{role:'user',content:'卫星终端频率是多少？'},{role:'assistant',content:'频率为14GHz。[1]'},{role:'user',content:'那带宽呢？'}];
-  await answerWiki(messages,[page],[source],async input=>{assert.equal(input[1].content,messages[0].content);assert.equal(input[2].content,messages[1].content);assert.equal(JSON.parse(input.at(-1).content).wiki[0].pageId,'p1');return JSON.stringify({content:'带宽为36MHz。[1]',citations:[{evidenceId:'e1'}]});});
+  await answerWiki(messages,[page],[source],async input=>{assert.equal(input[1].content,messages[0].content);assert.equal(input[2].content,messages[1].content);assert.equal(JSON.parse(input.at(-1).content).wiki[0].pageId,'p1');return JSON.stringify({paragraphs:[{text:'带宽为36MHz。',evidenceIds:['e1']}]});});
+});
+test('引用编号错误时重试，并仅保留正文实际使用的证据',async()=>{
+  const second={...citation,quote:'带宽为36MHz'};
+  let calls=0;
+  const result=await answerWiki([{role:'user',content:'卫星终端频率是多少？'}],[{...page,citations:[citation,second]}],[source],async()=>{
+    calls++;
+    return JSON.stringify(calls===1?{content:'频率为14GHz。[3]',citations:[{evidenceId:'e1'}]}:{paragraphs:[{text:'带宽为36MHz。',evidenceIds:['e2']}]});
+  });
+  assert.equal(calls,2);assert.equal(result.message.content,'带宽为36MHz。 [1]');assert.equal(result.message.citations.length,1);assert.equal(result.message.citations[0].quote,second.quote);
+});
+test('程序为连续对话的每段回答生成编号并复用相同证据',async()=>{
+  const messages=[{role:'user',content:'卫星终端频率是多少？'},{role:'assistant',content:'频率为14GHz。[1]'},{role:'user',content:'那带宽呢？'}];
+  const answer=await answerWiki(messages,[page],[source],async()=>JSON.stringify({paragraphs:[{text:'带宽为36MHz。[9]',evidenceIds:['e1']},{text:'频率为14GHz。',evidenceIds:['e1']}]}));
+  assert.equal(answer.message.content,'带宽为36MHz。 [1]\n\n频率为14GHz。 [1]');assert.equal(answer.message.citations.length,1);assert.equal(answer.message.citations[0].quote,source.content);
+  await assert.rejects(answerWiki(messages,[page],[source],async()=>JSON.stringify({paragraphs:[{text:'内容',evidenceIds:['invented']}]})),/引用校验失败/);
 });
 test('归档、原文变化和无匹配不调用模型',async()=>{
   const fail=async()=>{throw new Error('should not call');};

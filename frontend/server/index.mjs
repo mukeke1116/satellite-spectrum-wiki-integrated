@@ -73,7 +73,7 @@ try {
         if(url.pathname.startsWith('/api/wiki/')) {
           const headers={'Authorization':`Bearer ${token}`};
           if(req.headers['content-type'])headers['Content-Type']=req.headers['content-type'];
-          const upstream=await fetch(`http://127.0.0.1:${wikiPort}${url.pathname}${url.search}`,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:await body(req,2000000)}:{}),signal:AbortSignal.timeout(url.pathname==='/api/wiki/generate'?400000:150000),redirect:'error'});
+          const upstream=await fetch(`http://127.0.0.1:${wikiPort}${url.pathname}${url.search}`,{method:req.method,headers,...(!['GET','HEAD'].includes(req.method)?{body:await body(req,2000000)}:{}),signal:AbortSignal.timeout(['/api/wiki/generate','/api/wiki/chat'].includes(url.pathname)?400000:150000),redirect:'error'});
           res.writeHead(upstream.status,{'Content-Type':upstream.headers.get('content-type')||'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
           return res.end(Buffer.from(await upstream.arrayBuffer()));
         }

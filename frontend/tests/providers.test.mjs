@@ -26,7 +26,7 @@ for(const profile of profiles)test(`${profile.provider} 连接、Wiki 和 RAG �
       } else {
         const context=JSON.parse(payload.messages.at(-1).content);
         const item=(context.wiki||context.retrieved)[0];
-        answer=JSON.stringify({content:'卫星频率许可有效期为五年。[1]',citations:[{evidenceId:item.evidence[0].evidenceId}]});
+        answer=JSON.stringify(context.wiki?{paragraphs:[{text:'卫星频率许可有效期为五年。',evidenceIds:[item.evidence[0].evidenceId]}]}:{content:'卫星频率许可有效期为五年。[1]',citations:[{evidenceId:item.evidence[0].evidenceId}]});
       }
       res.writeHead(200,{'Content-Type':'application/json'});
       res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:answer}}]}));
